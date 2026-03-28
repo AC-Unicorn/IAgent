@@ -1,0 +1,13 @@
+# Environment
+.env
+
+# Python
+__pycache__/
+*.pyc
+backend_venv/
+
+# Node
+node_modules/
+
+# Vite
+frontend/dist/
