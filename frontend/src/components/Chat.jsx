@@ -59,7 +59,17 @@ export default function Chat() {
             setConversationId(data.conversation_id);
           } else if (data.type === "tool_call") {
             const args = JSON.parse(data.args);
-            setSearchStatus(`Searching: ${args.query}`);
+            const toolLabels = {
+              web_search: `Searching: ${args.query}`,
+              get_asset_prices: `Fetching prices: ${(args.tickers || []).join(", ")}`,
+              search_asset_news: `Searching news: ${args.asset_name}`,
+              save_knowledge: "Saving to knowledge base…",
+              send_email_report: "Sending email report…",
+              get_watchlist: "Reading watchlist…",
+              query_knowledge: "Querying knowledge base…",
+              update_watchlist: "Updating watchlist…",
+            };
+            setSearchStatus(toolLabels[data.tool] || `Running: ${data.tool}`);
           } else if (data.type === "text") {
             setSearchStatus(null);
             setMessages((prev) => {

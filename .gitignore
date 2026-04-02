@@ -11,3 +11,8 @@ node_modules/
 
 # Vite
 frontend/dist/
+
+# Personal data
+backend/cron_jobs.json
+backend/knowledge_base.json
+backend/watchlist.json

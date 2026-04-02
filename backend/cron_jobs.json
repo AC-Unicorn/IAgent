@@ -1,7 +1,7 @@
 [
   {
-    "id": "9a6a05c6-7246-4f92-bdc9-379272734854",
-    "prompt": "what is the gold price today",
+    "id": "f9746c1f-7e2e-4eeb-bb6e-d195f46c0d51",
+    "prompt": "Run the daily financial report:\n  1. Call get_watchlist to get my tracked tickers.\n  2. Call get_asset_prices with all those tickers.\n  3. For each ticker, call search_asset_news to get recent headlines.\n  4. Write a comprehensive market summary with a price table and 3-5 key\n   takeaways.\n  5. Call save_knowledge with today's date, the summary, the takeaways,\n  and the prices dict.\n  6. Call send_email_report with subject \"Daily Financial Report \u2013\n  {today's date}\" and the full report as the body.",
     "hour": 8,
     "minute": 0,
     "last_run": null,
