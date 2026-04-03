@@ -36,6 +36,37 @@
 }
 .cron-toggle-btn:hover { background: var(--accent-bg); }
 
+/* ── Mobile ─────────────────────────────────────────── */
+@media (max-width: 480px) {
+  .app-header {
+    padding: 0 12px;
+    height: 48px;
+  }
+  .app-title {
+    font-size: 14px;
+  }
+  .cron-toggle-btn {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  /* Tab bar: taller tap targets */
+  .tab-bar {
+    padding: 4px 8px;
+    /* hide scrollbar on iOS but keep scrollable */
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .tab-bar::-webkit-scrollbar { display: none; }
+  .tab {
+    padding: 10px 10px;
+    min-height: 44px;
+  }
+  .tab-add {
+    padding: 10px 10px;
+    min-height: 44px;
+  }
+}
+
 /* Tab bar */
 .tab-bar {
   display: flex;

@@ -16,3 +16,6 @@ frontend/dist/
 backend/cron_jobs.json
 backend/knowledge_base.json
 backend/watchlist.json
+backend/fitness_stats.json
+backend/workout_history.json
+backend/system_prompts.json

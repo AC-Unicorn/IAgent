@@ -212,13 +212,14 @@ class ChatRequest(BaseModel):
     message: str
     conversation_id: Optional[str] = None
     system_prompt: Optional[str] = None
+    attached_image: Optional[str] = None  # base64 data URL
 
 
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
     conv_id = req.conversation_id or str(uuid.uuid4())
     return StreamingResponse(
-        agent.stream(conv_id, req.message, system_prompt=req.system_prompt),
+        agent.stream(conv_id, req.message, system_prompt=req.system_prompt, attached_image=req.attached_image),
         media_type="text/event-stream",
     )
 

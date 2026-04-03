@@ -31,9 +31,11 @@ class Agent:
         self.tools = tools
         self.max_history = max_history
         self._conversations: Dict[str, List[dict]] = {}
+        self._conv_images: Dict[str, str] = {}  # latest attached image per conversation
 
     def delete_conversation(self, conv_id: str):
         self._conversations.pop(conv_id, None)
+        self._conv_images.pop(conv_id, None)
 
     def run(self, prompt: str, system_prompt: str = None) -> str:
         """Non-streaming agent loop. Runs to completion and returns the final response."""
@@ -61,13 +63,25 @@ class Agent:
             else:
                 return choice.message.content or ""
 
-    def stream(self, conv_id: str, user_message: str, system_prompt: str = None):
+    def stream(self, conv_id: str, user_message: str, system_prompt: str = None, attached_image: str = None):
         """Streaming agent loop. Yields SSE-formatted data lines."""
         if conv_id not in self._conversations:
             self._conversations[conv_id] = []
 
+        if attached_image:
+            self._conv_images[conv_id] = attached_image
+
         history = self._conversations[conv_id]
-        history.append({"role": "user", "content": user_message})
+
+        # Build multimodal user content when an image is attached
+        if attached_image:
+            user_content = [
+                {"type": "image_url", "image_url": {"url": attached_image}},
+                {"type": "text", "text": user_message},
+            ]
+        else:
+            user_content = user_message
+        history.append({"role": "user", "content": user_content})
 
         yield f"data: {json.dumps({'type': 'conv_id', 'conversation_id': conv_id})}\n\n"
 
@@ -123,7 +137,17 @@ class Agent:
                 })
                 for tc in tool_calls_acc:
                     yield f"data: {json.dumps({'type': 'tool_call', 'tool': tc['name'], 'args': tc['arguments']})}\n\n"
-                    result = dispatch_tool(tc["name"], tc["arguments"])
+                    result = dispatch_tool(tc["name"], tc["arguments"], current_image=self._conv_images.get(conv_id))
+
+                    # Image tools return markdown with embedded base64 data.
+                    # Stream it directly to the frontend so the user sees it,
+                    # and send Claude a short placeholder instead — base64 is
+                    # too large for Claude to re-emit and it won't anyway.
+                    if tc["name"] in ("generate_image", "edit_image") and result.startswith("!["):
+                        yield f"data: {json.dumps({'type': 'text', 'content': result + chr(10)})}\n\n"
+                        full_response += result + "\n"
+                        result = "Image rendered above in the chat."
+
                     messages.append({
                         "role": "tool",
                         "tool_call_id": tc["id"],

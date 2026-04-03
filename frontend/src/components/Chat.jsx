@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import "./Chat.css";
@@ -11,8 +11,10 @@ export default function Chat({ prompts = [], activePromptId = null, onPromptChan
   const [streaming, setStreaming] = useState(false);
   const [searchStatus, setSearchStatus] = useState(null); // e.g. "Searching: <query>"
   const [conversationId, setConversationId] = useState(null);
+  const [attachedImage, setAttachedImage] = useState(null); // base64 data URL
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -23,11 +25,13 @@ export default function Chat({ prompts = [], activePromptId = null, onPromptChan
     const text = input.trim();
     if (!text || streaming) return;
 
+    const imageToSend = attachedImage;
     setInput("");
+    setAttachedImage(null);
     setStreaming(true);
 
     // Append user message immediately
-    setMessages((prev) => [...prev, { role: "user", content: text }]);
+    setMessages((prev) => [...prev, { role: "user", content: text, attachedImage: imageToSend }]);
 
     // Placeholder for the assistant response (will be filled by stream)
     setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
@@ -41,6 +45,7 @@ export default function Chat({ prompts = [], activePromptId = null, onPromptChan
           message: text,
           conversation_id: conversationId,
           system_prompt: activePrompt?.content ?? null,
+          attached_image: imageToSend ?? null,
         }),
       });
 
@@ -73,6 +78,8 @@ export default function Chat({ prompts = [], activePromptId = null, onPromptChan
               get_watchlist: "Reading watchlist…",
               query_knowledge: "Querying knowledge base…",
               update_watchlist: "Updating watchlist…",
+              generate_image: "Generating image…",
+              edit_image: "Editing image…",
             };
             setSearchStatus(toolLabels[data.tool] || `Running: ${data.tool}`);
           } else if (data.type === "text") {
@@ -112,6 +119,13 @@ export default function Chat({ prompts = [], activePromptId = null, onPromptChan
     }
   }
 
+  const handleImageFile = useCallback((file) => {
+    if (!file || !file.type.startsWith("image/")) return;
+    const reader = new FileReader();
+    reader.onload = (e) => setAttachedImage(e.target.result);
+    reader.readAsDataURL(file);
+  }, []);
+
   async function newConversation() {
     if (conversationId) {
       await fetch(`${API_BASE}/api/chat/${conversationId}`, { method: "DELETE" });
@@ -148,8 +162,22 @@ export default function Chat({ prompts = [], activePromptId = null, onPromptChan
           <div key={i} className={`message message--${msg.role}${msg.error ? " message--error" : ""}`}>
             <span className="message-label">{msg.role === "user" ? "You" : "Agent"}</span>
             <div className="message-content">
+              {msg.attachedImage && (
+                <img src={msg.attachedImage} alt="Attached" className="message-image message-image--attached" />
+              )}
               {msg.role === "assistant"
-                ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                ? (
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{
+                      img: ({ src, alt }) => (
+                        <img src={src} alt={alt ?? "Generated image"} className="message-image" />
+                      ),
+                    }}
+                  >
+                    {msg.content}
+                  </ReactMarkdown>
+                )
                 : msg.content}
               {streaming && i === messages.length - 1 && msg.role === "assistant" && (
                 <span className="cursor" />
@@ -165,21 +193,45 @@ export default function Chat({ prompts = [], activePromptId = null, onPromptChan
         <div ref={bottomRef} />
       </div>
 
-      <form className="input-bar" onSubmit={sendMessage}>
-        <textarea
-          ref={textareaRef}
-          className="input-textarea"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Message the agent… (Enter to send, Shift+Enter for newline)"
-          rows={1}
-          disabled={streaming}
-        />
-        <button className="send-btn" type="submit" disabled={!input.trim() || streaming}>
-          Send
-        </button>
-      </form>
+      <div className="input-area">
+        {attachedImage && (
+          <div className="attachment-preview">
+            <img src={attachedImage} alt="Attached" />
+            <button className="attachment-remove" onClick={() => setAttachedImage(null)}>×</button>
+          </div>
+        )}
+        <form className="input-bar" onSubmit={sendMessage}>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: "none" }}
+            onChange={(e) => handleImageFile(e.target.files[0])}
+          />
+          <button
+            type="button"
+            className="attach-btn"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={streaming}
+            title="Attach image"
+          >
+            📎
+          </button>
+          <textarea
+            ref={textareaRef}
+            className="input-textarea"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Message the agent… (Enter to send, Shift+Enter for newline)"
+            rows={1}
+            disabled={streaming}
+          />
+          <button className="send-btn" type="submit" disabled={!input.trim() || streaming}>
+            Send
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

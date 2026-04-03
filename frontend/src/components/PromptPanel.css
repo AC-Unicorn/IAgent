@@ -18,6 +18,14 @@
   overflow: hidden;
 }
 
+@media (max-width: 480px) {
+  .panel {
+    width: 100%;
+    border-left: none;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
 .panel-header {
   display: flex;
   align-items: center;

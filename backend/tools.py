@@ -15,13 +15,28 @@ from email.mime.text import MIMEText
 from datetime import datetime, date
 from ddgs import DDGS
 import yfinance as yf
+from openai import OpenAI
 
 # ---------------------------------------------------------------------------
 # File paths & SMTP config
 # ---------------------------------------------------------------------------
 _BASE = os.path.dirname(__file__)
-WATCHLIST_FILE = os.path.join(_BASE, "watchlist.json")
-KNOWLEDGE_FILE = os.path.join(_BASE, "knowledge_base.json")
+WATCHLIST_FILE    = os.path.join(_BASE, "watchlist.json")
+KNOWLEDGE_FILE    = os.path.join(_BASE, "knowledge_base.json")
+FITNESS_STATS_FILE   = os.path.join(_BASE, "fitness_stats.json")
+WORKOUT_HISTORY_FILE = os.path.join(_BASE, "workout_history.json")
+
+IMAGE_MODEL = "gcp/google/gemini-3-pro-image-preview"
+_image_client: OpenAI = None
+
+def _get_image_client() -> OpenAI:
+    global _image_client
+    if _image_client is None:
+        _image_client = OpenAI(
+            api_key=os.environ.get("NVIDIA_API_KEY", ""),
+            base_url="https://inference-api.nvidia.com",
+        )
+    return _image_client
 
 SMTP_HOST         = os.environ.get("SMTP_HOST", "smtp.gmail.com")
 SMTP_PORT         = int(os.environ.get("SMTP_PORT", "587"))
@@ -220,6 +235,129 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "generate_image",
+            "description": "Generate a new image from a text description.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "prompt": {
+                        "type": "string",
+                        "description": "Detailed description of the image to generate",
+                    }
+                },
+                "required": ["prompt"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "edit_image",
+            "description": "Edit or transform the image the user has attached to the conversation. Use this when the user wants to modify, retouch, restyle, or transform an image they have uploaded.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "instruction": {
+                        "type": "string",
+                        "description": "Precise editing instruction, e.g. 'convert to watercolor style' or 'remove the background'",
+                    }
+                },
+                "required": ["instruction"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_user_stats",
+            "description": "Retrieve the user's saved fitness stats (height, weight, age, etc.).",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "update_user_stats",
+            "description": "Save or update the user's fitness stats. Pass only the fields you want to set or update.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "height_cm":   {"type": "number", "description": "Height in centimetres"},
+                    "weight_kg":   {"type": "number", "description": "Weight in kilograms"},
+                    "age":         {"type": "integer", "description": "Age in years"},
+                    "body_fat_pct":{"type": "number", "description": "Body fat percentage"},
+                    "notes":       {"type": "string", "description": "Any other notes about the user's physique or goals"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "log_workout",
+            "description": "Save a completed workout session to the workout history.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "description": "ISO date string, e.g. '2026-04-02'",
+                    },
+                    "summary": {
+                        "type": "string",
+                        "description": "One-line description of the session, e.g. 'Upper body — bench, rows, OHP'",
+                    },
+                    "exercises": {
+                        "type": "array",
+                        "description": "Optional structured exercise list",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name":      {"type": "string"},
+                                "sets":      {"type": "integer"},
+                                "reps":      {"type": "integer"},
+                                "weight_kg": {"type": "number"},
+                                "notes":     {"type": "string"},
+                            },
+                            "required": ["name"],
+                        },
+                    },
+                    "notes": {
+                        "type": "string",
+                        "description": "Free-text notes: how it felt, PRs hit, injuries, etc.",
+                    },
+                },
+                "required": ["date", "summary"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_workout_history",
+            "description": "Retrieve past workout sessions, optionally filtered by date range.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "start_date": {
+                        "type": "string",
+                        "description": "ISO date string (inclusive). Defaults to 30 days ago.",
+                    },
+                    "end_date": {
+                        "type": "string",
+                        "description": "ISO date string (inclusive). Defaults to today.",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Max number of sessions to return (default 20).",
+                    },
+                },
+            },
+        },
+    },
 ]
 
 # ---------------------------------------------------------------------------
@@ -367,10 +505,106 @@ def run_send_email_report(subject: str, body_markdown: str) -> str:
         return f"Failed to send email: {e}"
 
 
+def _image_response_to_markdown(content: str, alt: str) -> str:
+    """Wrap a bare data URL in markdown so the frontend renders it as an image."""
+    if content.startswith("data:image/"):
+        return f"![{alt}]({content})"
+    return content
+
+
+def run_generate_image(prompt: str) -> str:
+    try:
+        response = _get_image_client().chat.completions.create(
+            model=IMAGE_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.7,
+            max_tokens=256,
+        )
+        content = response.choices[0].message.content or ""
+        return _image_response_to_markdown(content, "Generated image")
+    except Exception as e:
+        return f"Image generation failed: {e}"
+
+
+def run_edit_image(image_data: str, instruction: str) -> str:
+    if not image_data:
+        return "No image attached. Please upload an image first, then ask me to edit it."
+    try:
+        response = _get_image_client().chat.completions.create(
+            model=IMAGE_MODEL,
+            messages=[{
+                "role": "user",
+                "content": [
+                    {"type": "image_url", "image_url": {"url": image_data}},
+                    {"type": "text", "text": instruction},
+                ],
+            }],
+            temperature=0.7,
+            max_tokens=256,
+        )
+        content = response.choices[0].message.content or ""
+        return _image_response_to_markdown(content, "Edited image")
+    except Exception as e:
+        return f"Image editing failed: {e}"
+
+
+def run_get_user_stats() -> str:
+    if not os.path.exists(FITNESS_STATS_FILE):
+        return "No fitness stats saved yet."
+    with open(FITNESS_STATS_FILE) as f:
+        return json.dumps(json.load(f), indent=2)
+
+
+def run_update_user_stats(**kwargs) -> str:
+    stats = {}
+    if os.path.exists(FITNESS_STATS_FILE):
+        with open(FITNESS_STATS_FILE) as f:
+            stats = json.load(f)
+    stats.update({k: v for k, v in kwargs.items() if v is not None})
+    stats["updated_at"] = datetime.now().isoformat()
+    with open(FITNESS_STATS_FILE, "w") as f:
+        json.dump(stats, f, indent=2)
+    return f"Fitness stats updated: {stats}"
+
+
+def run_log_workout(workout_date: str, summary: str, exercises: list = None, notes: str = None) -> str:
+    sessions = []
+    if os.path.exists(WORKOUT_HISTORY_FILE):
+        with open(WORKOUT_HISTORY_FILE) as f:
+            sessions = json.load(f)
+    entry = {
+        "date": workout_date,
+        "logged_at": datetime.now().isoformat(),
+        "summary": summary,
+    }
+    if exercises:
+        entry["exercises"] = exercises
+    if notes:
+        entry["notes"] = notes
+    sessions.append(entry)
+    with open(WORKOUT_HISTORY_FILE, "w") as f:
+        json.dump(sessions, f, indent=2)
+    return f"Workout logged for {workout_date}: {summary}"
+
+
+def run_get_workout_history(start_date: str = None, end_date: str = None, limit: int = 20) -> str:
+    if not os.path.exists(WORKOUT_HISTORY_FILE):
+        return "No workout history yet."
+    with open(WORKOUT_HISTORY_FILE) as f:
+        sessions = json.load(f)
+    end = end_date or date.today().isoformat()
+    if start_date:
+        sessions = [s for s in sessions if start_date <= s.get("date", "") <= end]
+    sessions = sessions[-limit:]
+    if not sessions:
+        return "No workouts found for the given date range."
+    return json.dumps(sessions, indent=2)
+
+
 # ---------------------------------------------------------------------------
 # Dispatch
 # ---------------------------------------------------------------------------
-def dispatch_tool(name: str, arguments: str) -> str:
+def dispatch_tool(name: str, arguments: str, current_image: str = None) -> str:
     args = json.loads(arguments)
     if name == "web_search":
         return run_web_search(args["query"])
@@ -388,4 +622,16 @@ def dispatch_tool(name: str, arguments: str) -> str:
         return run_query_knowledge(args["start_date"], args.get("end_date"), args.get("tickers"))
     elif name == "send_email_report":
         return run_send_email_report(args["subject"], args["body_markdown"])
+    elif name == "generate_image":
+        return run_generate_image(args["prompt"])
+    elif name == "edit_image":
+        return run_edit_image(current_image, args["instruction"])
+    elif name == "get_user_stats":
+        return run_get_user_stats()
+    elif name == "update_user_stats":
+        return run_update_user_stats(**args)
+    elif name == "log_workout":
+        return run_log_workout(args["date"], args["summary"], args.get("exercises"), args.get("notes"))
+    elif name == "get_workout_history":
+        return run_get_workout_history(args.get("start_date"), args.get("end_date"), args.get("limit", 20))
     return f"Unknown tool: {name}"
