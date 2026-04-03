@@ -20,6 +20,11 @@
   flex: 1;
 }
 
+.app-header-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .cron-toggle-btn {
   font-size: 13px;
   padding: 5px 12px;
@@ -30,3 +35,84 @@
   cursor: pointer;
 }
 .cron-toggle-btn:hover { background: var(--accent-bg); }
+
+/* Tab bar */
+.tab-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: background 0.12s, color 0.12s;
+}
+.tab:hover { background: var(--accent-bg); color: var(--text-h); }
+.tab--active {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  color: var(--text-h);
+  font-weight: 500;
+}
+
+.tab-label { pointer-events: none; }
+.tab--active .tab-label { pointer-events: auto; }
+
+.tab-close {
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.45;
+  border-radius: 3px;
+  padding: 0 2px;
+  transition: opacity 0.12s;
+}
+.tab-close:hover { opacity: 1; }
+
+.tab-rename-input {
+  font: inherit;
+  font-size: 13px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--accent-border);
+  color: var(--text-h);
+  outline: none;
+  width: 90px;
+  padding: 0;
+}
+
+.tab-add {
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.12s;
+  margin-left: 2px;
+  flex-shrink: 0;
+}
+.tab-add:hover { background: var(--accent-bg); color: var(--text-h); }
+
+/* Tab content wrapper */
+.tab-content {
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+}

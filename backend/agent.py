@@ -35,10 +35,10 @@ class Agent:
     def delete_conversation(self, conv_id: str):
         self._conversations.pop(conv_id, None)
 
-    def run(self, prompt: str) -> str:
+    def run(self, prompt: str, system_prompt: str = None) -> str:
         """Non-streaming agent loop. Runs to completion and returns the final response."""
         messages = [
-            {"role": "system", "content": self.system_prompt},
+            {"role": "system", "content": system_prompt or self.system_prompt},
             {"role": "user", "content": prompt},
         ]
         while True:
@@ -61,7 +61,7 @@ class Agent:
             else:
                 return choice.message.content or ""
 
-    def stream(self, conv_id: str, user_message: str):
+    def stream(self, conv_id: str, user_message: str, system_prompt: str = None):
         """Streaming agent loop. Yields SSE-formatted data lines."""
         if conv_id not in self._conversations:
             self._conversations[conv_id] = []
@@ -71,7 +71,7 @@ class Agent:
 
         yield f"data: {json.dumps({'type': 'conv_id', 'conversation_id': conv_id})}\n\n"
 
-        messages = [{"role": "system", "content": self.system_prompt}] + list(history)
+        messages = [{"role": "system", "content": system_prompt or self.system_prompt}] + list(history)
         full_response = ""
 
         while True:

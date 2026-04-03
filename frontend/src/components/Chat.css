@@ -31,6 +31,20 @@
   cursor: not-allowed;
 }
 
+.prompt-select {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--code-bg);
+  color: var(--text-h);
+  outline: none;
+  cursor: pointer;
+  margin-left: auto;
+}
+.prompt-select:focus { border-color: var(--accent-border); }
+
 .messages {
   flex: 1;
   overflow-y: auto;

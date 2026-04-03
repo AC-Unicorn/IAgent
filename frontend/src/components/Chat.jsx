@@ -5,7 +5,7 @@ import "./Chat.css";
 
 const API_BASE = "";
 
-export default function Chat() {
+export default function Chat({ prompts = [], activePromptId = null, onPromptChange }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
@@ -33,10 +33,15 @@ export default function Chat() {
     setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
 
     try {
+      const activePrompt = prompts.find((p) => p.id === activePromptId);
       const res = await fetch(`${API_BASE}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, conversation_id: conversationId }),
+        body: JSON.stringify({
+          message: text,
+          conversation_id: conversationId,
+          system_prompt: activePrompt?.content ?? null,
+        }),
       });
 
       const reader = res.body.getReader();
@@ -121,6 +126,18 @@ export default function Chat() {
         <button className="new-chat-btn" onClick={newConversation} disabled={streaming}>
           + New chat
         </button>
+        {prompts.length > 0 && (
+          <select
+            className="prompt-select"
+            value={activePromptId ?? ""}
+            onChange={(e) => onPromptChange?.(e.target.value || null)}
+          >
+            <option value="">Default prompt</option>
+            {prompts.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        )}
       </div>
 
       <div className="messages">

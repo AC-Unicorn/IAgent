@@ -66,7 +66,8 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 # Cron job store
 # ---------------------------------------------------------------------------
-CRONS_FILE = os.path.join(os.path.dirname(__file__), "cron_jobs.json")
+CRONS_FILE   = os.path.join(os.path.dirname(__file__), "cron_jobs.json")
+PROMPTS_FILE = os.path.join(os.path.dirname(__file__), "system_prompts.json")
 
 
 class CronJob(BaseModel):
@@ -109,6 +110,62 @@ def make_cron_runner(job_id: str):
         cron_jobs[job_id].last_result = agent.run(job.prompt)
         save_crons()
     return run
+
+# ---------------------------------------------------------------------------
+# System prompt library
+# ---------------------------------------------------------------------------
+def load_prompts() -> list:
+    if not os.path.exists(PROMPTS_FILE):
+        default = [{"id": str(uuid.uuid4()), "name": "Financial Assistant", "content": SYSTEM_PROMPT}]
+        with open(PROMPTS_FILE, "w") as f:
+            json.dump(default, f, indent=2)
+        return default
+    with open(PROMPTS_FILE) as f:
+        return json.load(f)
+
+
+def save_prompts(prompts: list):
+    with open(PROMPTS_FILE, "w") as f:
+        json.dump(prompts, f, indent=2)
+
+
+class PromptRequest(BaseModel):
+    name: str
+    content: str
+
+
+@app.get("/api/prompts")
+async def list_prompts():
+    return load_prompts()
+
+
+@app.post("/api/prompts", status_code=201)
+async def create_prompt(req: PromptRequest):
+    prompts = load_prompts()
+    prompt = {"id": str(uuid.uuid4()), "name": req.name, "content": req.content}
+    prompts.append(prompt)
+    save_prompts(prompts)
+    return prompt
+
+
+@app.put("/api/prompts/{prompt_id}")
+async def update_prompt(prompt_id: str, req: PromptRequest):
+    prompts = load_prompts()
+    for p in prompts:
+        if p["id"] == prompt_id:
+            p["name"] = req.name
+            p["content"] = req.content
+            save_prompts(prompts)
+            return p
+    raise HTTPException(status_code=404, detail="Prompt not found")
+
+
+@app.delete("/api/prompts/{prompt_id}")
+async def delete_prompt(prompt_id: str):
+    prompts = [p for p in load_prompts() if p["id"] != prompt_id]
+    save_prompts(prompts)
+    return {"status": "deleted"}
+
 
 # ---------------------------------------------------------------------------
 # Cron endpoints
@@ -154,13 +211,14 @@ async def delete_cron(job_id: str):
 class ChatRequest(BaseModel):
     message: str
     conversation_id: Optional[str] = None
+    system_prompt: Optional[str] = None
 
 
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
     conv_id = req.conversation_id or str(uuid.uuid4())
     return StreamingResponse(
-        agent.stream(conv_id, req.message),
+        agent.stream(conv_id, req.message, system_prompt=req.system_prompt),
         media_type="text/event-stream",
     )
 
